@@ -350,7 +350,7 @@ class WorkspaceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             with self.assertRaisesRegex(ToolError, "Parent-directory components"):
-                resolve_workspace_path(root, "..\\outside.txt")
+                resolve_workspace_path(root, str(Path("..") / "outside.txt"))
             with self.assertRaisesRegex(ToolError, "Absolute paths"):
                 resolve_workspace_path(root, str(root / "file.txt"))
 

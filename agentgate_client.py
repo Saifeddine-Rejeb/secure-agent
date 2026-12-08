@@ -7,8 +7,11 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from config import (
+    AGENTGATE_APPROVAL_POLL_SECONDS,
+    AGENTGATE_APPROVAL_TIMEOUT_SECONDS,
     AGENTGATE_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_AGENTGATE_BASE_URL,
+    DEFAULT_AGENTGATE_DASHBOARD_URL,
     DEFAULT_AGENTGATE_SCOPE,
     TOKEN_REFRESH_BUFFER_SECONDS,
 )
@@ -32,12 +35,14 @@ class AgentGateClient:
         client_secret,
         scope=DEFAULT_AGENTGATE_SCOPE,
         agent_id=None,
+        dashboard_url=DEFAULT_AGENTGATE_DASHBOARD_URL,
     ):
         self.base_url = base_url.rstrip("/")
         self.client_id = client_id
         self.client_secret = client_secret
         self.scope = scope
         self.agent_id = agent_id
+        self.dashboard_url = dashboard_url.rstrip("/")
         self._access_token = None
         self._token_expires_at = 0
 
@@ -51,6 +56,10 @@ class AgentGateClient:
             client_id=os.environ.get("AGENTGATE_CLIENT_ID"),
             client_secret=os.environ.get("AGENTGATE_CLIENT_SECRET"),
             agent_id=os.environ.get("AGENTGATE_AGENT_ID"),
+            dashboard_url=os.environ.get(
+                "AGENTGATE_DASHBOARD_URL",
+                DEFAULT_AGENTGATE_DASHBOARD_URL,
+            ),
         )
 
     @property
@@ -228,35 +237,32 @@ class AgentGateClient:
         status = approval["status"]
         if status == "PENDING":
             print(f"\nAgentGate approval pending: {approval_id}")
+            print(f"Open the AgentGate dashboard and decide it: {self.dashboard_url}")
+            print("The dashboard's Approvals tab lists pending requests.")
             print(
-                f"Approve or reject it at {self.base_url}/api/approvals/{approval_id}/decision"
+                f"Waiting up to {AGENTGATE_APPROVAL_TIMEOUT_SECONDS}s "
+                f"(polling every {AGENTGATE_APPROVAL_POLL_SECONDS}s). "
+                "Press Ctrl+C to stop waiting."
             )
-            print(
-                f'Run .\\approve_request.ps1 -ApprovalId "{approval_id}" '
-                "-Decision APPROVED in another terminal."
-            )
-            print("Use -Decision REJECTED to deny; see the README for details.")
 
+        deadline = time.monotonic() + AGENTGATE_APPROVAL_TIMEOUT_SECONDS
         while status == "PENDING":
+            if time.monotonic() >= deadline:
+                print("\nTimed out waiting for the approval; it remains pending.")
+                return "CANCELLED"
             try:
-                answer = input(
-                    "After submitting the decision in the other terminal, "
-                    "press Enter to check status "
-                    "(or type 'cancel' to stop waiting): "
-                ).strip()
-            except (EOFError, KeyboardInterrupt):
+                approval = self.get_approval(
+                    approval_id,
+                    action,
+                    resource_id,
+                    description,
+                )
+                status = approval["status"]
+                if status == "PENDING":
+                    time.sleep(AGENTGATE_APPROVAL_POLL_SECONDS)
+            except KeyboardInterrupt:
                 print("\nStopped waiting; the approval request remains pending.")
                 return "CANCELLED"
-            if answer.lower() == "cancel":
-                print("Stopped waiting; the approval request remains pending.")
-                return "CANCELLED"
-            approval = self.get_approval(
-                approval_id,
-                action,
-                resource_id,
-                description,
-            )
-            status = approval["status"]
 
         if status == "APPROVED":
             print(f"AgentGate approval granted by {approval.get('decidedBy')}.")

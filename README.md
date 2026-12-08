@@ -51,13 +51,15 @@ The approval API requires the returned agent UUID in `AGENTGATE_AGENT_ID`.
 
 Every file create, edit, or delete now requires **both** a server-side approval and the existing terminal confirmation. The agent sends the action (`file.create`, `file.edit`, or `file.delete`), workspace-relative resource path, and SHA-256 digest details to AgentGate. It verifies the returned approval matches those details and checks the file has not changed while approval was pending. Only after the server reports `APPROVED` does it ask you to type `yes` locally and apply the change. Rejection, cancellation, missing credentials, or an API error prevents the file operation.
 
-The server has no approval dashboard. When the agent displays a pending approval ID, open a **second PowerShell terminal** in this directory and run:
+The AgentGate dashboard lists pending requests. When the agent displays a pending approval, open the dashboard at **http://localhost:5173**, sign in as `approver` (or `admin`), and use the **Approvals** tab to approve or reject it. The agent polls the server every 2 seconds and continues automatically; press `Ctrl+C` in the agent terminal to stop waiting.
+
+Set `AGENTGATE_DASHBOARD_URL` in `.env` if the dashboard runs somewhere else. The `approve_request.ps1` script still works as a headless alternative:
 
 ```powershell
 .\approve_request.ps1 -ApprovalId "approval-id-from-agent" -Decision APPROVED
 ```
 
-Use `-Decision REJECTED` to deny it. The script prompts for an admin/approver username and a hidden password. After it confirms the decision, return to the agent terminal and press Enter to check the status. Type `cancel` there to stop waiting; this leaves the server request pending but does not apply the file change.
+Use `-Decision REJECTED` to deny it. The script prompts for an admin/approver username and a hidden password. The server request stays pending if you stop waiting without deciding.
 
 Approval records store the path and hashes, not the file contents. Review the change preview in the agent terminal before approving. The server is a prototype and does not itself enforce the file operation or bind arbitrary action parameters; this agent verifies the approval response and file digest before applying changes.
 
